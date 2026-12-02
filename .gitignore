@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+.local/

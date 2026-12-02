@@ -1,0 +1,10 @@
+{
+  "plugins": [
+    "expo-router",
+    "expo-font",
+    "expo-audio",
+    "expo-sqlite",
+    "expo-secure-store",
+    "expo-build-properties"
+  ]
+}

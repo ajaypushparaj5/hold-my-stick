@@ -170,6 +170,42 @@ class Question(BaseModel):
     items: list[dict]
 
 
+class ExerciseReport(BaseModel):
+    language: str = "ml"
+    exercise: str = Field(min_length=1, max_length=200)
+    instruction: str = Field(default="", max_length=2000)
+    reps: int = Field(ge=0, le=1000)
+    bestAngle: float | None = Field(default=None, ge=0, le=180)
+    formScore: float | None = Field(default=None, ge=0, le=1)
+    durationSeconds: int | None = Field(default=None, ge=0, le=86400)
+    trackingLosses: int = Field(default=0, ge=0, le=1000)
+
+
+@app.post("/exercise/report", dependencies=[Depends(elder)])
+async def exercise_report(request: ExerciseReport):
+    if request.language not in ("ml", "en"):
+        raise HTTPException(422)
+    facts = request.model_dump()
+    schema = {
+        "type": "object",
+        "properties": {"forElder": {"type": "string"}, "forClinician": {"type": "string"}},
+        "required": ["forElder", "forClinician"],
+        "additionalProperties": False,
+    }
+    language = "Malayalam" if request.language == "ml" else "English"
+    try:
+        raw = await chat(
+            f"Write two short exercise-session reports in {language}. This is adherence tracking for a clinician-prescribed exercise, not medical advice. "
+            "The elder version is warm, plain, and never alarming. The clinician version is concise and factual. "
+            "Use only the supplied facts; do not invent observations or recommendations. Return JSON.",
+            facts,
+            schema,
+        )
+        return json.loads(raw)
+    except Exception:
+        raise HTTPException(503, "Exercise report unavailable. Check the local model server.") from None
+
+
 @app.post("/helper", dependencies=[Depends(elder)])
 async def helper(request: Question):
     # The model selects an existing source or escalation. It cannot generate treatment advice.

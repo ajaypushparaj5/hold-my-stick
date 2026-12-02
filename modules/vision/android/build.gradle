@@ -1,0 +1,14 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'org.holdmystick.vision'
+version = '1.0.0'
+
+android { namespace "org.holdmystick.vision" }
+
+dependencies {
+  implementation 'androidx.camera:camera-camera2:1.4.2'
+  implementation 'androidx.camera:camera-lifecycle:1.4.2'
+  implementation 'androidx.camera:camera-view:1.4.2'
+  implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+}

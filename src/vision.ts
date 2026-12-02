@@ -1,4 +1,6 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
+import { requireNativeViewManager } from "expo-modules-core";
+import type React from "react";
 import type { VisionAdapter, VisionEvent, VisionPrescription } from "./domain";
 type Bridge = {
   supports: (p: VisionPrescription) => boolean;
@@ -9,7 +11,16 @@ type Bridge = {
     cb: (event: VisionEvent) => void,
   ) => { remove: () => void };
 };
-const name = process.env.EXPO_PUBLIC_VISION_MODULE?.trim();
+export const VisionCamera = (() => {
+  try {
+    return requireNativeViewManager("HoldVision") as React.ComponentType<{
+      style?: unknown;
+    }>;
+  } catch {
+    return (() => null) as React.ComponentType<{ style?: unknown }>;
+  }
+})();
+const name = (process.env.EXPO_PUBLIC_VISION_MODULE || "HoldVision").trim();
 const bridge = name ? requireOptionalNativeModule<Bridge>(name) : null;
 export function visionAdapter(): VisionAdapter | null {
   if (!bridge) return null;

@@ -5,13 +5,16 @@ import { useRecovery, update } from "../src/storage";
 import { logOnce } from "../src/domain";
 import { speak } from "../src/voice";
 import { TrackedExercise } from "../src/TrackedExercise";
+import { exerciseReport } from "../src/api";
 export default function Exercise() {
   const s = useRecovery(),
     w = useWords(),
     [session, S] = useState<{ id: string; item: string; start: number } | null>(
       null,
     ),
-    [elapsed, E] = useState(0);
+    [elapsed, E] = useState(0),
+    [report, setReport] = useState<{ forElder: string; forClinician: string } | null>(null),
+    [reporting, setReporting] = useState(false);
   useEffect(() => {
     if (!session) return;
     const timer = setInterval(
@@ -40,6 +43,22 @@ export default function Exercise() {
           {!session && (
             <TrackedExercise
               label={i.label}
+              onComplete={(summary) => {
+                setReporting(true);
+                void exerciseReport({
+                  language: s.language,
+                  exercise: i.label,
+                  instruction: i.instruction,
+                  reps: summary.reps,
+                  bestAngle: summary.bestAngle,
+                  formScore: summary.formScore,
+                  durationSeconds: summary.durationSeconds,
+                  trackingLosses: summary.trackingLosses || 0,
+                })
+                  .then(setReport)
+                  .catch(() => setReport(null))
+                  .finally(() => setReporting(false));
+              }}
               prescription={{
                 catalogue: i.catalogue,
                 instruction: i.instruction,
@@ -91,6 +110,13 @@ export default function Exercise() {
           )}
         </Card>
       ))}
+      {reporting && <Copy>{w("processing")}</Copy>}
+      {report && (
+        <Card>
+          <Copy>{report.forElder}</Copy>
+          <Copy>{report.forClinician}</Copy>
+        </Card>
+      )}
     </Screen>
   );
 }

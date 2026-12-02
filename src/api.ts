@@ -61,3 +61,19 @@ export async function sync() {
     syncing = false;
   }
 }
+
+export async function exerciseReport(body: {
+  language: "ml" | "en";
+  exercise: string;
+  instruction: string;
+  reps: number;
+  bestAngle?: number;
+  formScore?: number;
+  durationSeconds?: number;
+  trackingLosses: number;
+}) {
+  return (await api("/exercise/report", "POST", body)) as {
+    forElder: string;
+    forClinician: string;
+  };
+}

@@ -4,7 +4,7 @@ module.exports = {
   scheme: "holdmystick",
   android: {
     package: process.env.ANDROID_PACKAGE,
-    permissions: ["RECORD_AUDIO", "POST_NOTIFICATIONS"],
+    permissions: ["RECORD_AUDIO", "CAMERA", "POST_NOTIFICATIONS"],
   },
   plugins: [
     "expo-router",

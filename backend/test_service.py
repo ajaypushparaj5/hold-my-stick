@@ -65,3 +65,15 @@ def test_voice_final_command(client,monkeypatch):
         ws.send_json({"pcm":base64.b64encode(b"\x00\x20"*1600).decode()})
         ws.send_json({"done":True})
         assert ws.receive_json() == {"text":"കഴിച്ചു","final":True}
+
+
+def test_exercise_report_uses_local_model(client, monkeypatch):
+    async def report(*_):
+        return '{"forElder":"നന്നായി ചെയ്തു","forClinician":"6 reps; best angle 74 degrees"}'
+    monkeypatch.setattr(service, "chat", report)
+    response = client.post("/exercise/report", headers=elder, json={
+        "language": "ml", "exercise": "knee-extension", "reps": 6,
+        "bestAngle": 74, "formScore": 0.82, "trackingLosses": 1,
+    })
+    assert response.is_success
+    assert response.json()["forClinician"].startswith("6 reps")

@@ -38,6 +38,9 @@ export interface Entry {
   seconds?: number;
   reps?: number;
   formScore?: number;
+  angle?: number;
+  bestAngle?: number;
+  durationSeconds?: number;
 }
 export interface Plan {
   revision: number;
@@ -183,9 +186,17 @@ export interface VisionPrescription {
 }
 export type VisionEvent =
   | { kind: "tracking"; available: boolean }
-  | { kind: "rep"; count: number }
+  | { kind: "metrics"; angle: number; bestAngle: number; formStatus: string }
+  | { kind: "rep"; count: number; angle?: number; bestAngle?: number }
   | { kind: "cue"; phrase: string }
-  | { kind: "complete"; reps: number; formScore: number };
+  | {
+      kind: "complete";
+      reps: number;
+      formScore: number;
+      bestAngle?: number;
+      durationSeconds?: number;
+      trackingLosses?: number;
+    };
 export interface VisionAdapter {
   supports(prescription: VisionPrescription): boolean;
   start(

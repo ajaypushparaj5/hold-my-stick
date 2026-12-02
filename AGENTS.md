@@ -2,11 +2,11 @@
 
 ## Project Structure
 
-The workspace starts without source files, tests, assets, or build configuration. When adding the first component, document its purpose and entry point in a root `README.md`. Follow the chosen framework's directory conventions and give tests and assets predictable locations. Record the actual paths in this guide once they exist.
+Expo Router screens live in `app/`, shared application code in `src/`, the Android microphone module in `modules/pcm/android/`, and spoken assets in `assets/audio/`. FastAPI starts at `backend/run.py`. The root README documents setup and the configuration template is `.env.example`.
 
 ## Build, Test, and Development Commands
 
-The first runnable contribution should document the prerequisites and the commands to install dependencies, start the project locally, and run its checks from the repository root. If the project requires a build, include the build command and output location. Verify the documented commands from a clean checkout before handing off the change.
+From the root, install with `npm ci`, `uv venv .venv` and `uv pip install -r backend/requirements.txt`. Start the service with `.venv/bin/python -m backend.run` and the phone with `npm run android` or `npm start` after the native client is installed. Run `npm run check` for TypeScript and tests in `tests/`, and `.venv/bin/python -m pytest -q backend` for API tests. Run `npm run bundle` for the Android JS export in `dist/`. Verify the documented commands from a clean checkout before handoff.
 
 ## Coding Style and Testing
 

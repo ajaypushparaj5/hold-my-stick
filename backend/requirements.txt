@@ -6,4 +6,6 @@ httpx>=0.28,<1
 pydantic>=2.11,<3
 numpy>=1.26,<3
 faster-whisper>=1.2,<2
+# faster-whisper uses the PyAV metadata_errors argument when opening audio files.
+av>=15,<17
 pytest>=8,<10

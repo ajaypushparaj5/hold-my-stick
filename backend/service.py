@@ -131,8 +131,7 @@ async def speech(socket: WebSocket):
                     break
                 chunk = base64.b64decode(message["pcm"], validate=True)
                 if len(chunk) % 2 or len(buffer) + len(chunk) > SAMPLE_RATE * 2 * number("MAX_TURN_SECONDS"):
-                    finished.set()
-                    break
+                    raise ValueError("Invalid or overlong command")
                 buffer.extend(chunk)
                 wave = np.frombuffer(chunk, dtype="<i2").astype(np.float32) / 32768
                 if wave.size and np.sqrt(np.mean(wave * wave)) >= float(setting("SPEECH_RMS")):
@@ -154,7 +153,8 @@ async def speech(socket: WebSocket):
             await receiver
             wave = np.frombuffer(bytes(buffer), dtype="<i2").astype(np.float32)/32768
             parts = await asyncio.to_thread(transcribe, wave, "COMMAND_MODEL", language) if last_voice else []
-            await socket.send_json({"text": " ".join(s.text for s in parts), "final": True})
+            text = "" if any(s.uncertain for s in parts) else " ".join(s.text for s in parts)
+            await socket.send_json({"text": text, "final": True})
         finally:
             receiver.cancel()
             await asyncio.gather(receiver, return_exceptions=True)

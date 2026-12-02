@@ -10,6 +10,7 @@ class Segment(Strict):
     start: float = Field(ge=0)
     end: float = Field(ge=0)
     text: str = Field(min_length=1)
+    uncertain: bool = False
 
 
 class Item(Strict):
@@ -20,6 +21,11 @@ class Item(Strict):
     instruction: str
     dose: str = ""
     times: list[str] = Field(default_factory=list)
+    weekdays: list[int] = Field(default_factory=list)
+    sets: int | None = Field(default=None, gt=0)
+    reps: int | None = Field(default=None, gt=0)
+    holdSeconds: float | None = Field(default=None, ge=0)
+    maxRangeDegrees: float | None = Field(default=None, ge=0)
     startDate: str = ""
     endDate: str = ""
     catalogue: str = ""

@@ -17,17 +17,19 @@ export function ReviewCard({
   source,
   play,
   approve,
+  dailyOption,
 }: {
   draft: Item;
   active: Item[];
   source?: string;
   play?: () => void;
+  dailyOption?: boolean;
   approve: (item: Item, target: string) => Promise<void>;
 }) {
   const w = useWords(),
     [item, I] = useState(draft),
     [target, T] = useState(""),
-    [editing, E] = useState(false),
+    [editing, E] = useState(!!dailyOption),
     [verified, V] = useState(!draft.needsReview),
     [busy, B] = useState(false);
   function field(
@@ -115,6 +117,16 @@ export function ReviewCard({
               {field("startDate")}
               {field("endDate")}
             </>
+          )}
+          {item.kind === "medicine" && dailyOption && (
+            <Button
+              label={(item.weekdays?.length === 7 ? "✓ " : "") + w("everyDay")}
+              primary={item.weekdays?.length === 7}
+              onPress={() => {
+                I({ ...item, weekdays: [0, 1, 2, 3, 4, 5, 6] });
+                V(false);
+              }}
+            />
           )}
           {item.kind === "medicine" &&
             dayLabels.map((name, d) => (

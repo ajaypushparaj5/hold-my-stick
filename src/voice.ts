@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { requireNativeModule } from "expo-modules-core";
-import { AudioModule } from "expo-audio";
+import {
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from "expo-audio";
+import { File } from "expo-file-system";
 import * as Speech from "expo-speech";
 import * as Haptics from "expo-haptics";
 import { ExpoSpeechRecognitionModule as native } from "expo-speech-recognition";
@@ -9,6 +15,7 @@ import { key } from "./api";
 import { config } from "./config";
 import { current } from "./storage";
 import { fixedPrompt, stopPrompt } from "./prompts";
+import { translate } from "./strings";
 let speakingTurn = 0;
 let speaking = false;
 const speakingListeners = new Set<(v: boolean) => void>();
@@ -16,6 +23,9 @@ const recognisers = new Map<string, Promise<boolean>>();
 function useLocalRecognizer(language: string) {
   if (config.engine !== "auto")
     return Promise.resolve(config.engine === "native");
+  // iOS reports supported locales as installed, even when a locale needs a server.
+  if (Platform.OS === "ios" && language === "ml-IN" && config.endpoint)
+    return Promise.resolve(false);
   let found = recognisers.get(language);
   if (!found) {
     found = (async () => {
@@ -74,6 +84,8 @@ export function speak(text: string, done?: () => void) {
     .catch(end);
 }
 export function useVoice(onFinal: (s: string) => void) {
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderCleanup = useRef<Promise<void>>(Promise.resolve());
   const [phase, setPhase] = useState<
     "idle" | "opening" | "listening" | "processing"
   >("idle");
@@ -102,8 +114,12 @@ export function useVoice(onFinal: (s: string) => void) {
     setPhase("idle");
   }
   useEffect(() => {
+    cancel();
+    setHeard("");
+  }, [locale]);
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
-      if (s !== "active") cancel();
+      if (s === "background") cancel();
     });
     return () => {
       sub.remove();
@@ -116,15 +132,12 @@ export function useVoice(onFinal: (s: string) => void) {
     const turn = session.current;
     const ml = current().language === "ml",
       language = ml ? "ml-IN" : "en-IN";
-    const alive = () => turn === session.current;
+    const alive = () =>
+      turn === session.current && current().language === (ml ? "ml" : "en");
     function fail() {
       if (alive()) {
         cancel();
-        setHeard(
-          ml
-            ? "ശബ്ദം ലഭിച്ചില്ല. ബട്ടൺ ഉപയോഗിക്കാം."
-            : "Voice unavailable. Use the buttons.",
-        );
+        setHeard(translate(ml ? "ml" : "en", "voiceFallback"));
       }
     }
     function result(text: string, final: boolean) {
@@ -206,6 +219,87 @@ export function useVoice(onFinal: (s: string) => void) {
           permission = await AudioModule.requestRecordingPermissionsAsync();
         if (!alive()) return;
         if (!permission.granted || !token) throw Error("setup");
+        if (Platform.OS === "ios") {
+          await recorderCleanup.current;
+          if (!alive()) return;
+          const controller = new AbortController();
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          let uploadTimeout: ReturnType<typeof setTimeout> | undefined;
+          let stopped: Promise<string | null> | undefined;
+          let uploading = false;
+          const prepare = (async () => {
+            await setAudioModeAsync({
+              allowsRecording: true,
+              playsInSilentMode: true,
+            });
+            if (!alive()) return false;
+            await recorder.prepareToRecordAsync();
+            return true;
+          })();
+          function stopClip() {
+            stopped ??= (async () => {
+              clearTimeout(timeout);
+              try {
+                if (!(await prepare)) return null;
+                if (recorder.isRecording) await recorder.stop();
+                return recorder.uri;
+              } finally {
+                await setAudioModeAsync({ allowsRecording: false }).catch(
+                  () => {},
+                );
+              }
+            })();
+            return stopped;
+          }
+          cleanup.current = () => {
+            controller.abort();
+            clearTimeout(uploadTimeout);
+            recorderCleanup.current = stopClip()
+              .then((uri) => {
+                if (uri) {
+                  try {
+                    new File(uri).delete();
+                  } catch {}
+                }
+              })
+              .catch(() => {});
+          };
+          finish.current = () => {
+            if (uploading) return;
+            uploading = true;
+            void (async () => {
+              setPhase("processing");
+              const uri = await stopClip();
+              if (!alive()) return;
+              if (!uri) throw Error("audio");
+              const form = new FormData();
+              form.append("audio", {
+                uri,
+                name: "command.m4a",
+                type: "audio/mp4",
+              } as unknown as Blob);
+              uploadTimeout = setTimeout(() => controller.abort(), 25000);
+              const response = await fetch(
+                config.endpoint + "/speech/clip?language=" + (ml ? "ml" : "en"),
+                {
+                  method: "POST",
+                  headers: { Authorization: "Bearer " + token },
+                  body: form,
+                  signal: controller.signal,
+                },
+              );
+              if (!response.ok) throw Error("speech");
+              const { text } = await response.json();
+              if (typeof text !== "string") throw Error("speech");
+              result(text, true);
+            })().catch(fail);
+          };
+          if (!(await prepare) || !alive()) return;
+          recorder.record();
+          setPhase("listening");
+          timeout = setTimeout(() => finish.current(), 12000);
+          return;
+        }
         const pcm = requireNativeModule<Capture>("HoldPcm");
         const ws = new WebSocket(
           config.endpoint.replace(/^http/, "ws") + "/speech",

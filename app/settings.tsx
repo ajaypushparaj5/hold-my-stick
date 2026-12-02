@@ -2,33 +2,22 @@ import React, { useState, useEffect } from "react";
 import { Alert } from "react-native";
 import { router } from "expo-router";
 import * as Speech from "expo-speech";
-import { Screen, Copy, Button, Field, useWords, run } from "../src/ui";
+import { Screen, Button, Field, useWords, run } from "../src/ui";
 import { setKey } from "../src/api";
 import { update, useRecovery } from "../src/storage";
 import { permission, reconcile } from "../src/reminders";
 import { speak } from "../src/voice";
-export default function Settings() {
+export default function Settings({ home = false }: { home?: boolean }) {
   const s = useRecovery(),
     w = useWords(),
     [phone, setPhone] = useState(s.contact),
     [secret, setSecret] = useState("");
   return (
-    <Screen home={!s.onboarded} title={w(s.onboarded ? "settings" : "welcome")}>
+    <Screen home={home} title={w(s.onboarded ? "settings" : "welcome")}>
       <Button
-        label={w("changeLang")}
-        onPress={() =>
-          update((v) => ({ ...v, language: v.language === "ml" ? "en" : "ml" }))
-        }
+        label={w("welcomeAudio") + " · " + w(s.welcomeAudio ? "enabled" : "disabled")}
+        onPress={() => update((v) => ({ ...v, welcomeAudio: !v.welcomeAudio }))}
       />
-      <Copy>{w("mode")}</Copy>
-      {(["circle", "buttons"] as const).map((mode) => (
-        <Button
-          key={mode}
-          primary={s.mode === mode}
-          label={w(mode)}
-          onPress={() => update((v) => ({ ...v, mode }))}
-        />
-      ))}
       <Field
         label={w("contact")}
         value={phone}

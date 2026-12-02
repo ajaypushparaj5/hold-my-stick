@@ -11,10 +11,11 @@ import {
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { current, useRecovery } from "./storage";
+import { router, usePathname } from "expo-router";
+import { current, update, useRecovery } from "./storage";
 import { translate, type Word } from "./strings";
 import { config } from "./config";
+import { silence } from "./voice";
 export const useWords = () => {
   const s = useRecovery();
   return (k: Word) => translate(s.language, k);
@@ -43,12 +44,16 @@ export function call(emergency = false) {
   }
   run(() => Linking.openURL("tel:" + phone.replace(/[^+\d]/g, "")));
 }
-const colours = {
-  ink: "#17392f",
-  moss: "#195943",
-  paper: "#f8f7ef",
-  border: "#b7c5b5",
+export const colours = {
+  ink: "#182f28",
+  moss: "#205344",
+  paper: "#f7f8f3",
+  border: "#bccdc1",
 };
+export function changeLanguage(language: "ml" | "en") {
+  if (current().language !== language) void silence().catch(() => {});
+  update((state) => ({ ...state, language, languageChosen: true }));
+}
 export function Copy({
   children,
   small = false,
@@ -71,12 +76,14 @@ export function Button({
   primary = false,
   disabled = false,
   round = false,
+  fill,
 }: {
   label: string;
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
   round?: boolean;
+  fill?: string;
 }) {
   return (
     <Pressable
@@ -86,7 +93,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary && { backgroundColor: colours.moss },
+        primary && { backgroundColor: fill ?? colours.moss, borderColor: fill ?? colours.moss },
         round && styles.circle,
         { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
       ]}
@@ -118,44 +125,82 @@ export function Screen({
   title,
   children,
   home = false,
+  hideLanguage = false,
 }: {
-  title: string;
+  title?: string;
   children: React.ReactNode;
   home?: boolean;
+  hideLanguage?: boolean;
 }) {
   const w = useWords();
+  const { language } = useRecovery();
+  const pathname = usePathname();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.paper }}>
+      <View style={[styles.navigation, home && { justifyContent: "flex-end" }]}>
+        {!home && (
+          <ShellButton
+            label={"‹  " + w("back")}
+            onPress={() => router.canGoBack() ? router.back() : router.replace("/")}
+          />
+        )}
+        {!hideLanguage && (
+          <ShellButton
+            label={w("changeLang")}
+            onPress={() => changeLanguage(language === "en" ? "ml" : "en")}
+          />
+        )}
+      </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.page}
       >
-        {!home && (
-          <Button
-            label={"‹  " + w("back")}
-            onPress={() =>
-              router.canGoBack() ? router.back() : router.replace("/")
-            }
-          />
-        )}
-        <Text accessibilityRole="header" style={styles.heading}>
-          {title}
-        </Text>
+        {title && <Heading>{title}</Heading>}
         {children}
       </ScrollView>
       <View style={styles.bottom}>
-        <Button label={w("help")} onPress={() => call()} />
+        <ShellButton
+          label={w(pathname === "/helper" ? "trustedContact" : "helpHub")}
+          onPress={() => pathname === "/helper"
+            ? ask(w("trustedContact"), () => call())
+            : router.push("/helper")}
+        />
       </View>
     </SafeAreaView>
   );
 }
+export function Heading({ children }: { children: React.ReactNode }) {
+  return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>;
+}
+export function ShellButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.shellButton, pressed && { opacity: 0.72 }]}
+    >
+      <Text style={styles.shellLabel}>{label}</Text>
+    </Pressable>
+  );
+}
 const styles = StyleSheet.create({
+  navigation: {
+    width: "100%",
+    maxWidth: 1120,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   page: {
     gap: 16,
     padding: 20,
     paddingBottom: 32,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: 1120,
     alignSelf: "center",
   },
   heading: { fontFamily: "NotoBold", fontSize: 34, color: colours.ink },
@@ -172,8 +217,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#edf3e6",
   },
   circle: {
-    minHeight: 212,
-    minWidth: 212,
+    minHeight: 150,
+    width: "58%",
     maxWidth: 320,
     alignSelf: "center",
     borderRadius: 140,
@@ -203,5 +248,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderTopWidth: 1,
     borderColor: colours.border,
+    alignItems: "center",
+  },
+  shellButton: {
+    borderRadius: 14,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    justifyContent: "center",
+    backgroundColor: "#e8efe7",
+    maxWidth: "100%",
+  },
+  shellLabel: {
+    fontFamily: "NotoBold",
+    fontSize: 17,
+    color: colours.ink,
+    textAlign: "center",
   },
 });

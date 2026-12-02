@@ -7,7 +7,7 @@ import {
   logOnce,
   type Item,
 } from "../src/domain.ts";
-import { intent, urgent } from "../src/intents.ts";
+import { helpDestination, intent, urgent } from "../src/intents.ts";
 const item: Item = {
   id: "visit/0",
   visit: "visit",
@@ -94,4 +94,14 @@ test("questions and negations cannot acknowledge a dose", () => {
     assert.notEqual(intent(t), "taken");
   assert.equal(intent("ഡോക്ടർ പറയുന്നത് റെക്കോർഡ് ചെയ്യൂ"), "record");
   assert.equal(urgent("എന്റെ കാൽമുട്ടിൽ നീരും ചൂടും ഉണ്ട്"), true);
+});
+test("Help distinguishes navigation commands from care questions", () => {
+  assert.equal(helpDestination("Open Medicines."), "/medicine");
+  assert.equal(helpDestination("വ്യായാമം തുറക്കൂ"), "/exercise");
+  assert.equal(helpDestination("ഡോക്ടറുടെ നിർദ്ദേശങ്ങൾ തുറക്കൂ"), "/notes");
+  assert.equal(
+    helpDestination("What medicine did the doctor prescribe?"),
+    undefined,
+  );
+  assert.equal(helpDestination("എന്ത് വ്യായാമമാണ് ചെയ്യേണ്ടത്?"), undefined);
 });

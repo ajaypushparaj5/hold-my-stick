@@ -5,9 +5,13 @@ import { useVoice } from "./voice";
 export function Mic({
   onFinal,
   round = false,
+  onPress,
+  fill,
 }: {
   onFinal: (s: string) => void;
   round?: boolean;
+  onPress?: () => void;
+  fill?: string;
 }) {
   const w = useWords(),
     v = useVoice(onFinal);
@@ -19,9 +23,14 @@ export function Mic({
       <Button
         round={round}
         primary
-        label={w(v.phase === "idle" ? "talk" : v.phase)}
-        onPress={v.toggle}
+        fill={fill}
+        label={w(v.phase === "idle" ? "talk" : v.phase === "listening" ? "stopListening" : v.phase)}
+        onPress={() => {
+          onPress?.();
+          v.toggle();
+        }}
       />
+      {v.phase === "listening" && <Copy small>{w("listening")}</Copy>}
       {v.heard ? <Copy>{v.heard}</Copy> : null}
     </>
   );

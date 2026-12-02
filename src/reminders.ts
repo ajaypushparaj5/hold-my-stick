@@ -35,10 +35,13 @@ export function reconcile() {
       const day = new Date(now);
       day.setDate(day.getDate() + offset);
       for (const o of occurrences(state.active, day)) {
-        if (o.at > now && !state.events.some((e) => e.id === o.id))
+        const snooze = state.reminderSnoozes?.[o.id];
+        const at = snooze?.revision === state.revision && snooze.at > +o.at
+          ? new Date(snooze.at) : o.at;
+        if (at > now && !state.events.some((e) => e.id === o.id))
           desired.set(o.id, {
-            at: o.at,
-            body: o.item.label + " · " + o.item.dose,
+            at,
+            body: "",
             title:
               state.language === "ml" ? "മരുന്നിന്റെ സമയം" : "Medicine reminder",
           });

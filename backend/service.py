@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import sqlite3
+import subprocess
 import tempfile
 import time
 from contextlib import asynccontextmanager, closing
@@ -17,8 +18,9 @@ import numpy as np
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from .config import ROOT, number, setting
-from .inference import chat, extract, model, transcribe
-from .schema import Review, Snapshot
+from .desktop_exercise import launch_assistant
+from .inference import chat, extract, model, transcribe, transcribe_command_clip
+from .schema import Review, Segment, Snapshot
 
 SAMPLE_RATE = 16000
 
@@ -71,6 +73,8 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 visit_slot = asyncio.Semaphore(1)
+command_clip_slot = asyncio.Semaphore(1)
+prescription_slot = asyncio.Semaphore(1)
 
 
 @app.get("/health")
@@ -95,7 +99,10 @@ async def visit(audio: Annotated[UploadFile, File()], language: str = "ml"):
                 segments = await asyncio.to_thread(transcribe, temp.name, "VISIT_MODEL", language)
             if not segments:
                 raise HTTPException(422, "No speech recognised")
-            draft = await extract(segments, language)
+            try:
+                draft = await extract(segments, language)
+            except Exception:
+                return {"segments": segments, "summary": "", "items": [], "extractionFailed": True}
             return {"segments": segments, **draft.model_dump()}
         except HTTPException:
             raise
@@ -103,6 +110,69 @@ async def visit(audio: Annotated[UploadFile, File()], language: str = "ml"):
             raise HTTPException(503, "Check speech model and llama.cpp settings. Retry saved visit.") from None
         finally:
             await audio.close()
+
+
+def read_prescription(path: str):
+    result = subprocess.run(
+        ["/usr/bin/swift", str(Path(__file__).with_name("prescription_ocr.swift")), path],
+        capture_output=True, check=True, timeout=120,
+    )
+    return json.loads(result.stdout)[:150]
+
+
+@app.post("/prescription", dependencies=[Depends(elder)])
+async def prescription(image: Annotated[UploadFile, File()], language: str = "ml"):
+    try:
+        if language not in ("ml", "en") or not (image.content_type or "").startswith("image/"):
+            raise HTTPException(422)
+        if prescription_slot.locked():
+            raise HTTPException(429, "Another image is being read")
+        async with prescription_slot:
+            limit = 15 * 1024 * 1024
+            image_bytes = await image.read(limit + 1)
+            if len(image_bytes) > limit:
+                raise HTTPException(413)
+            with tempfile.NamedTemporaryFile() as temp:
+                temp.write(image_bytes)
+                temp.flush()
+                try:
+                    lines = await asyncio.to_thread(read_prescription, temp.name)
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    raise HTTPException(503, "Photo could not be read") from None
+            segments = [Segment(start=0, end=0, text=line[:500], uncertain=True) for line in lines if line.strip()]
+            items = []
+            if segments:
+                try:
+                    draft = await extract(segments, language, prescription=True)
+                    items = [i for i in draft.items if i.kind == "medicine"]
+                except Exception:
+                    pass
+            return {"segments": segments, "items": items}
+    finally:
+        await image.close()
+
+
+@app.post("/speech/clip", dependencies=[Depends(elder)])
+async def speech_clip(audio: Annotated[UploadFile, File()], language: str = "ml"):
+    limit = 2 * 1024 * 1024
+    try:
+        if language not in ("ml", "en"):
+            raise HTTPException(422, "Unsupported voice language")
+        if command_clip_slot.locked():
+            raise HTTPException(429, "Voice transcription is busy")
+        async with command_clip_slot:
+            data = await audio.read(limit + 1)
+            if len(data) > limit:
+                raise HTTPException(413, "Voice clip is too large")
+            try:
+                text = await asyncio.to_thread(transcribe_command_clip, data, language)
+            except ValueError:
+                raise HTTPException(422, "Invalid voice clip") from None
+            except Exception:
+                raise HTTPException(503, "Voice transcription unavailable") from None
+            return {"text": text}
+    finally:
+        await audio.close()
 
 
 @app.websocket("/speech")
@@ -179,6 +249,14 @@ class ExerciseReport(BaseModel):
     formScore: float | None = Field(default=None, ge=0, le=1)
     durationSeconds: int | None = Field(default=None, ge=0, le=86400)
     trackingLosses: int = Field(default=0, ge=0, le=1000)
+
+
+@app.post("/exercise/launch", dependencies=[Depends(elder)])
+def launch_exercise():
+    try:
+        return {"status": launch_assistant()}
+    except (OSError, subprocess.TimeoutExpired):
+        raise HTTPException(503, "Desktop exercise assistant is unavailable") from None
 
 
 @app.post("/exercise/report", dependencies=[Depends(elder)])

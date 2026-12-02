@@ -22,28 +22,38 @@ export const VisionCamera = (() => {
 })();
 const name = (process.env.EXPO_PUBLIC_VISION_MODULE || "HoldVision").trim();
 const bridge = name ? requireOptionalNativeModule<Bridge>(name) : null;
+let activeSession: symbol | undefined;
 export function visionAdapter(): VisionAdapter | null {
   if (!bridge) return null;
   const native = bridge;
   let listener: { remove: () => void } | undefined;
+  const owner = Symbol();
   return {
     supports: (p) => native.supports(p),
     start: async (p, deliver) => {
+      if (activeSession) throw new Error("An exercise session is already running.");
+      activeSession = owner;
       let tracking = false;
-      listener = native.addListener("session", (event) => {
-        if (event.kind === "tracking") tracking = event.available;
-        if (event.kind === "tracking" || tracking) deliver(event);
-      });
       try {
+        listener = native.addListener("session", (event) => {
+          if (event.kind === "tracking") tracking = event.available;
+          if (event.kind === "tracking" || tracking) deliver(event);
+        });
         await native.start(p);
       } catch (e) {
-        listener.remove();
+        listener?.remove();
+        if (activeSession === owner) activeSession = undefined;
         throw e;
       }
     },
     stop: async () => {
+      if (activeSession !== owner) return;
       listener?.remove();
-      await native.stop();
+      try {
+        await native.stop();
+      } finally {
+        activeSession = undefined;
+      }
     },
   };
 }

@@ -5,6 +5,7 @@ dist/
 /ios/
 .env
 .venv/
+.venv312/
 __pycache__/
 .pytest_cache/
 *.sqlite*

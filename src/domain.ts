@@ -29,6 +29,12 @@ export interface Visit {
   summary: string;
   processed: boolean;
 }
+export interface Prescription {
+  id: string;
+  date: string;
+  uri: string;
+  text: string;
+}
 export interface Entry {
   id: string;
   kind: "taken" | "exercise" | "warning" | "unacknowledged";
@@ -50,8 +56,12 @@ export interface Plan {
 }
 export interface State extends Plan {
   visits: Visit[];
+  prescriptions?: Prescription[];
   history: { revision: number; at: string; active: Item[] }[];
   language: "ml" | "en";
+  languageChosen?: boolean;
+  welcomeAudio?: boolean;
+  reminderSnoozes?: Record<string, { at: number; revision: number }>;
   mode: "circle" | "buttons";
   contact: string;
   onboarded: boolean;
@@ -192,7 +202,7 @@ export type VisionEvent =
   | {
       kind: "complete";
       reps: number;
-      formScore: number;
+      formScore?: number;
       bestAngle?: number;
       durationSeconds?: number;
       trackingLosses?: number;
